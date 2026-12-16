@@ -1,0 +1,9 @@
+node_modules/
+*.db
+.env
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
+.DS_Store
+Thumbs.db
