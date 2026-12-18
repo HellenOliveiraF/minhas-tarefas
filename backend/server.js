@@ -4,6 +4,8 @@ const { PrismaClient } = require('@prisma/client');
 const { PrismaBetterSqlite3 } = require('@prisma/adapter-better-sqlite3');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./swagger');
 
 const app = express();
 
@@ -14,6 +16,9 @@ const adapter = new PrismaBetterSqlite3({
 const prisma = new PrismaClient({ adapter });
 
 app.use(express.json());
+
+// Swagger UI
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 function autenticar(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -33,10 +38,50 @@ function autenticar(req, res, next) {
   }
 }
 
+/**
+ * @swagger
+ * /:
+ *   get:
+ *     summary: Verifica se o servidor está rodando
+ *     responses:
+ *       200:
+ *         description: Servidor ativo
+ */
 app.get('/', (req, res) => {
   res.json({ mensagem: "O servidor do Minhas Tarefas está rodando!" });
 });
 
+/**
+ * @swagger
+ * /register:
+ *   post:
+ *     summary: Cadastra um novo usuário
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - name
+ *               - email
+ *               - password
+ *               - confirmPassword
+ *             properties:
+ *               name:
+ *                 type: string
+ *               email:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *               confirmPassword:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Usuário criado com sucesso
+ *       400:
+ *         description: Dados inválidos ou e-mail já cadastrado
+ */
 app.post('/register', async (req, res) => {
   try {
     const { name, email, password, confirmPassword } = req.body;
@@ -72,6 +117,31 @@ app.post('/register', async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /login:
+ *   post:
+ *     summary: Realiza login do usuário
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *               - password
+ *             properties:
+ *               email:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Login realizado com sucesso, retorna token JWT
+ *       401:
+ *         description: E-mail ou senha inválidos
+ */
 app.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -107,6 +177,19 @@ app.post('/login', async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /perfil:
+ *   get:
+ *     summary: Retorna os dados do usuário autenticado
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Dados do usuário
+ *       401:
+ *         description: Token não fornecido ou inválido
+ */
 app.get('/perfil', autenticar, (req, res) => {
   res.json({
     mensagem: "Você acessou uma rota protegida!",
@@ -114,6 +197,32 @@ app.get('/perfil', autenticar, (req, res) => {
   });
 });
 
+/**
+ * @swagger
+ * /tasks:
+ *   post:
+ *     summary: Cria uma nova tarefa
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - title
+ *             properties:
+ *               title:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Tarefa criada
+ *       400:
+ *         description: Título obrigatório
+ */
 app.post('/tasks', autenticar, async (req, res) => {
   try {
     const { title, description } = req.body;
@@ -137,6 +246,17 @@ app.post('/tasks', autenticar, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /tasks:
+ *   get:
+ *     summary: Lista as tarefas do usuário autenticado
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de tarefas
+ */
 app.get('/tasks', autenticar, async (req, res) => {
   try {
     const tasks = await prisma.task.findMany({
@@ -150,6 +270,40 @@ app.get('/tasks', autenticar, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /tasks/{id}:
+ *   put:
+ *     summary: Atualiza uma tarefa
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *               status:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Tarefa atualizada
+ *       403:
+ *         description: Sem permissão
+ *       404:
+ *         description: Tarefa não encontrada
+ */
 app.put('/tasks/:id', autenticar, async (req, res) => {
   try {
     const { id } = req.params;
@@ -177,6 +331,27 @@ app.put('/tasks/:id', autenticar, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /tasks/{id}:
+ *   delete:
+ *     summary: Deleta uma tarefa
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Tarefa deletada
+ *       403:
+ *         description: Sem permissão
+ *       404:
+ *         description: Tarefa não encontrada
+ */
 app.delete('/tasks/:id', autenticar, async (req, res) => {
   try {
     const { id } = req.params;
@@ -203,4 +378,5 @@ app.delete('/tasks/:id', autenticar, async (req, res) => {
 const PORT = 3000;
 app.listen(PORT, () => {
   console.log(`Servidor rodando na porta ${PORT}`);
+  console.log(`Swagger UI: http://localhost:${PORT}/api-docs`);
 });
